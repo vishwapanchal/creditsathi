@@ -5,9 +5,20 @@ from pydantic import Field, EmailStr
 from typing import Optional, Literal
 from datetime import datetime
 
-from passlib.context import CryptContext
+import bcrypt as _bcrypt
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+def _hash_pw(password: str) -> str:
+    """Hash a plain-text password using bcrypt directly (bypasses passlib)."""
+    return _bcrypt.hashpw(password.encode("utf-8"), _bcrypt.gensalt()).decode("utf-8")
+
+
+def _verify_pw(plain: str, hashed: str) -> bool:
+    """Verify a plain-text password against a bcrypt hash."""
+    try:
+        return _bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
+    except Exception:
+        return False
 
 
 class User(Document):
@@ -28,11 +39,11 @@ class User(Document):
         name = "users"
 
     def verify_password(self, plain_password: str) -> bool:
-        return pwd_context.verify(plain_password, self.password_hash)
+        return _verify_pw(plain_password, self.password_hash)
 
     @staticmethod
     def hash_password(password: str) -> str:
-        return pwd_context.hash(password)
+        return _hash_pw(password)
 
     def is_locked(self) -> bool:
         if self.lock_until and self.lock_until > datetime.utcnow():

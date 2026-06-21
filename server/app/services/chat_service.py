@@ -1,8 +1,12 @@
 """
 CreditSaathi Chatbot Service
 ─────────────────────────────
-RAG-powered credit advisor using OpenRouter (NVIDIA Nemotron).
+RAG-powered credit advisor using OpenRouter (NVIDIA Nemotron by default).
 Fetches MSME context and grounds LLM responses in actual data.
+
+Supports any OpenAI-compatible LLM via env vars:
+  LLM_API_KEY, LLM_BASE_URL, LLM_MODEL_ID, LLM_AUTH_HEADER, LLM_AUTH_SCHEME
+Falls back to OPENROUTER_API_KEY for backwards compatibility.
 """
 
 import httpx
@@ -14,8 +18,8 @@ from app.models.credit_score import CreditScore
 from app.models.loan_application import LoanApplication
 
 
-OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-MODEL_ID = "nvidia/nemotron-3-super-120b-a12b:free"
+DEFAULT_LLM_BASE_URL = "https://openrouter.ai/api/v1/chat/completions"
+DEFAULT_LLM_MODEL_ID = "nvidia/nemotron-3-super-120b-a12b:free"
 
 # ── Knowledge base for government schemes & credit tips ─────────
 KNOWLEDGE_BASE = """
@@ -296,6 +300,12 @@ When users ask "how do I...", "where can I...", or about platform features, use 
 - Old scores are kept in history — you can see your score trend over time
 - Each score includes personalised improvement recommendations
 
+### 🧾 Invoice Parser (/invoice-parser)
+- Upload a GST tax invoice image (PNG, JPEG, WebP — up to 10 MB)
+- AI (Gemma 4 31B vision model) extracts: seller/buyer info, invoice number, line items, CGST/SGST/IGST amounts
+- Parsed data can be saved directly as a GST record for the selected MSME
+- After saving, you can instantly generate an AI credit score from the invoice data
+
 ### 🏦 Loan Center (/loans)
 - Apply for loans and track application status
 - Application requires: requested amount, loan purpose (working capital/equipment/expansion/other), repayment tenure
@@ -308,20 +318,26 @@ When users ask "how do I...", "where can I...", or about platform features, use 
   - Below 550: Not recommended — improve score first
 - Bank officers review, approve, or reject applications
 
+### 📁 Documents (/documents)
+- Upload and manage supporting documents for your MSME (GST certificate, PAN card, bank statements, incorporation docs)
+- Each document can be tagged with a category and description
+- Bank officers can access uploaded documents during loan review
+
 ### 👥 MSME Portfolio (/msmes) — Bank Officers Only
 - View all MSMEs in your portfolio with search and filters
 - Filter by risk category, sector, state, score range
 - Risk distribution donut chart for portfolio overview
 
 ### 🔐 User Roles
-- **MSME Owner**: View own profile, upload data, view own score, apply for loans
+- **MSME Owner**: View own profile, upload data, view own score, apply for loans, upload documents
 - **Bank Officer**: View portfolio MSMEs, trigger scoring, manage loan applications
-- **Admin**: Full access, user management, model configuration
+- **Admin**: Full access, user management, audit logs, model configuration
 
 ### 💡 Common User Journeys
 1. **New user**: Register → Onboard MSME → Upload 6+ months GST + Transactions → Generate Score → View Dashboard → Apply for Loan
 2. **Returning user**: Login → Dashboard (check updated score) → Upload new month's data → Re-generate score
-3. **Improve score**: Dashboard → Check SHAP panel for weak factors → Address issues (file GST on time, improve cash flow) → Re-score after 1-2 months
+3. **Invoice flow**: Upload invoice image → AI parses data → Save as GST record → Generate score from invoice
+4. **Improve score**: Dashboard → Check SHAP panel for weak factors → Address issues (file GST on time, improve cash flow) → Re-score after 1-2 months
 
 Remember: Always ground your answers in the user's actual data above. If unsure, say so honestly. When guiding users to a feature, mention the page name and navigation path.
 
@@ -335,11 +351,12 @@ async def get_chat_response(
     user_id: str,
     message: str,
     conversation_history: list[dict],
-    api_key: str,
+    api_key: Optional[str] = None,
     language: str = "en",
 ) -> str:
     """
     Process a chat message with RAG context and return LLM response.
+    Supports any OpenAI-compatible LLM via settings or passed api_key.
     """
     # Build context from user's MSME data
     context = await _build_msme_context(user_id)
@@ -358,16 +375,30 @@ async def get_chat_response(
     # Add current message
     messages.append({"role": "user", "content": message})
 
-    # Call OpenRouter
+    # Resolve LLM configuration — prefer explicit api_key, then LLM_API_KEY, then OPENROUTER_API_KEY
+    llm_api_key = api_key or settings.LLM_API_KEY or settings.OPENROUTER_API_KEY
+    llm_base_url = (settings.LLM_BASE_URL or DEFAULT_LLM_BASE_URL).strip()
+    llm_model_id = settings.LLM_MODEL_ID or DEFAULT_LLM_MODEL_ID
+
+    if not llm_api_key:
+        return "⚠️ The AI service is not configured. Please set LLM_API_KEY or OPENROUTER_API_KEY."
+
+    auth_header = settings.LLM_AUTH_HEADER or "Authorization"
+    auth_scheme = settings.LLM_AUTH_SCHEME or "Bearer"
+    auth_value = f"{auth_scheme} {llm_api_key}".strip() if auth_scheme else llm_api_key
+
     headers = {
-        "Authorization": f"Bearer {api_key}",
+        auth_header: auth_value,
         "Content-Type": "application/json",
-        "HTTP-Referer": "https://creditsaathi.app",
-        "X-Title": "CreditSaathi AI Advisor",
     }
 
+    # OpenRouter recommends adding referer + app title
+    if "openrouter.ai" in llm_base_url:
+        headers["HTTP-Referer"] = "https://creditsaathi.app"
+        headers["X-Title"] = "CreditSaathi AI Advisor"
+
     payload = {
-        "model": MODEL_ID,
+        "model": llm_model_id,
         "messages": messages,
         "max_tokens": 800,
         "temperature": 0.7,
@@ -377,7 +408,7 @@ async def get_chat_response(
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.post(
-                OPENROUTER_URL,
+                llm_base_url,
                 headers=headers,
                 json=payload,
             )
@@ -395,5 +426,5 @@ async def get_chat_response(
         if e.response.status_code == 429:
             return "🔄 I'm receiving too many requests right now. Please wait a moment and try again."
         return "⚠️ I'm temporarily unable to connect to the AI service. Please try again shortly."
-    except Exception as e:
-        return f"⚠️ Something went wrong. Please try again. If the issue persists, contact support."
+    except Exception:
+        return "⚠️ Something went wrong. Please try again. If the issue persists, contact support."

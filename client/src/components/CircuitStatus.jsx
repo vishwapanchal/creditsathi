@@ -2,16 +2,16 @@ import { useState, useEffect, useRef } from "react";
 import api from "../services/api";
 
 /**
- * Bouncing ball / Pong-style server status indicator.
- * Ball bounces and rolls when server is connected.
- * Ball stops and falls when connection is lost.
+ * Ship floating on water — server status indicator.
+ * Ship sails smoothly when connected, stops when offline.
  */
 export default function CircuitStatus() {
   const [status, setStatus] = useState("checking");
   const [latency, setLatency] = useState(null);
   const canvasRef = useRef(null);
   const animRef = useRef(null);
-  const ballRef = useRef({ x: 50, y: 20, vx: 2.5, vy: 0, radius: 5, trail: [] });
+  const timeRef = useRef(0);
+  const shipXRef = useRef(0);
 
   useEffect(() => {
     let mounted = true;
@@ -48,111 +48,108 @@ export default function CircuitStatus() {
       const rect = canvas.getBoundingClientRect();
       const w = rect.width, h = rect.height;
       ctx.clearRect(0, 0, w, h);
-
-      const ball = ballRef.current;
+      timeRef.current += 0.02;
+      const t = timeRef.current;
       const isLive = status === "live";
-      const isOffline = status === "offline";
 
-      const r = isLive ? 61 : isOffline ? 239 : 156;
-      const g = isLive ? 217 : isOffline ? 68 : 163;
-      const b = isLive ? 168 : isOffline ? 68 : 175;
+      // Move ship
+      if (isLive || status === "checking") {
+        shipXRef.current += 0.6;
+        if (shipXRef.current > w + 40) shipXRef.current = -40;
+      }
+      const shipX = shipXRef.current;
+      const waterY = h * 0.55;
 
-      // Ground line
-      const groundY = h - 10;
-      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, 0.15)`;
-      ctx.lineWidth = 1;
+      // Wave function
+      const wave = (x, offset = 0) =>
+        Math.sin((x * 0.02) + t * 2 + offset) * 3 +
+        Math.sin((x * 0.01) + t * 1.3 + offset) * 2;
+
+      // Draw water — multiple wave layers
+      for (let layer = 0; layer < 3; layer++) {
+        const yOff = layer * 5;
+        const alpha = 0.06 - layer * 0.015;
+        ctx.beginPath();
+        ctx.moveTo(0, waterY + yOff);
+        for (let x = 0; x <= w; x += 2) {
+          ctx.lineTo(x, waterY + yOff + wave(x, layer * 1.5));
+        }
+        ctx.lineTo(w, h);
+        ctx.lineTo(0, h);
+        ctx.closePath();
+        ctx.fillStyle = isLive
+          ? `rgba(61, 217, 168, ${alpha})`
+          : `rgba(239, 68, 68, ${alpha * 0.7})`;
+        ctx.fill();
+      }
+
+      // Wave line
       ctx.beginPath();
-      ctx.moveTo(0, groundY);
-      ctx.lineTo(w, groundY);
+      ctx.moveTo(0, waterY);
+      for (let x = 0; x <= w; x += 2) {
+        ctx.lineTo(x, waterY + wave(x, 0));
+      }
+      ctx.strokeStyle = isLive ? "rgba(61,217,168,0.25)" : "rgba(239,68,68,0.2)";
+      ctx.lineWidth = 1;
       ctx.stroke();
 
-      // Tick marks on ground
-      for (let gx = 0; gx < w; gx += 40) {
-        ctx.beginPath();
-        ctx.moveTo(gx, groundY);
-        ctx.lineTo(gx, groundY + 3);
-        ctx.stroke();
-      }
+      // Ship position (bobbing on wave)
+      const bobY = waterY + wave(shipX, 0) - 10;
+      const tilt = (wave(shipX + 5, 0) - wave(shipX - 5, 0)) * 0.02;
 
-      if (isLive || status === "checking") {
-        // Ball physics — bouncing
-        ball.vy += 0.15; // gravity
-        ball.x += ball.vx;
-        ball.y += ball.vy;
+      ctx.save();
+      ctx.translate(shipX, bobY);
+      ctx.rotate(tilt);
 
-        // Bounce off ground
-        if (ball.y + ball.radius >= groundY) {
-          ball.y = groundY - ball.radius;
-          ball.vy = -(Math.abs(ball.vy) * 0.75); // energy loss on bounce
-          if (Math.abs(ball.vy) < 0.8) ball.vy = -4.5; // re-energize to keep bouncing
+      // Hull
+      ctx.beginPath();
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(-10, 5);
+      ctx.lineTo(10, 5);
+      ctx.lineTo(12, 0);
+      ctx.closePath();
+      ctx.fillStyle = isLive ? "rgba(61,217,168,0.8)" : "rgba(239,68,68,0.6)";
+      ctx.fill();
+
+      // Mast
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -14);
+      ctx.strokeStyle = isLive ? "rgba(61,217,168,0.6)" : "rgba(239,68,68,0.4)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Sail
+      ctx.beginPath();
+      ctx.moveTo(0, -13);
+      ctx.lineTo(8 + Math.sin(t * 3) * 1.5, -7);
+      ctx.lineTo(0, -2);
+      ctx.closePath();
+      ctx.fillStyle = isLive ? "rgba(61,217,168,0.35)" : "rgba(239,68,68,0.25)";
+      ctx.fill();
+
+      // Flag
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(4 + Math.sin(t * 4) * 1, -15);
+      ctx.lineTo(0, -12);
+      ctx.fillStyle = isLive ? "rgba(61,217,168,0.7)" : "rgba(239,68,68,0.5)";
+      ctx.fill();
+
+      ctx.restore();
+
+      // Wake trail behind ship (when sailing)
+      if (isLive && shipX > 0) {
+        for (let i = 1; i < 6; i++) {
+          const wx = shipX - i * 12;
+          const wy = waterY + wave(wx, 0);
+          const alpha = 0.15 - i * 0.025;
+          ctx.beginPath();
+          ctx.arc(wx, wy, 2 - i * 0.3, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(61,217,168,${Math.max(0, alpha)})`;
+          ctx.fill();
         }
-
-        // Bounce off walls
-        if (ball.x + ball.radius >= w) { ball.x = w - ball.radius; ball.vx = -Math.abs(ball.vx); }
-        if (ball.x - ball.radius <= 0) { ball.x = ball.radius; ball.vx = Math.abs(ball.vx); }
-
-        // Add trail
-        ball.trail.push({ x: ball.x, y: ball.y, age: 0 });
-        if (ball.trail.length > 30) ball.trail.shift();
-      } else {
-        // Offline — ball falls and stops
-        if (ball.y + ball.radius < groundY) {
-          ball.vy += 0.3;
-          ball.y += ball.vy;
-          ball.vx *= 0.95;
-          ball.x += ball.vx;
-          if (ball.y + ball.radius >= groundY) {
-            ball.y = groundY - ball.radius;
-            ball.vy = 0;
-            ball.vx = 0;
-          }
-        }
-        // Fade trail
-        ball.trail = ball.trail.filter((t) => t.age < 20);
       }
-
-      // Draw trail
-      ball.trail.forEach((t, i) => {
-        t.age++;
-        const alpha = Math.max(0, 1 - t.age / 30) * 0.3;
-        const size = ball.radius * Math.max(0.2, 1 - t.age / 30);
-        ctx.beginPath();
-        ctx.arc(t.x, t.y, size, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
-        ctx.fill();
-      });
-
-      // Draw shadow on ground
-      const shadowWidth = ball.radius * 2 * (1 - (groundY - ball.y) / groundY);
-      const shadowAlpha = Math.max(0.05, 0.2 * (1 - (groundY - ball.y) / groundY));
-      ctx.beginPath();
-      ctx.ellipse(ball.x, groundY, Math.max(2, shadowWidth), 2, 0, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${shadowAlpha})`;
-      ctx.fill();
-
-      // Draw ball with glow
-      const gradient = ctx.createRadialGradient(ball.x - 1, ball.y - 1, 0, ball.x, ball.y, ball.radius * 2.5);
-      gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.3)`);
-      gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, ball.radius * 2.5, 0, Math.PI * 2);
-      ctx.fillStyle = gradient;
-      ctx.fill();
-
-      // Ball core
-      const ballGrad = ctx.createRadialGradient(ball.x - 1.5, ball.y - 1.5, 0, ball.x, ball.y, ball.radius);
-      ballGrad.addColorStop(0, `rgba(${Math.min(255, r + 60)}, ${Math.min(255, g + 60)}, ${Math.min(255, b + 60)}, 1)`);
-      ballGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 1)`);
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
-      ctx.fillStyle = ballGrad;
-      ctx.fill();
-
-      // Specular highlight
-      ctx.beginPath();
-      ctx.arc(ball.x - 1.5, ball.y - 2, ball.radius * 0.35, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255, 255, 255, 0.4)`;
-      ctx.fill();
 
       animRef.current = requestAnimationFrame(draw);
     };
@@ -166,18 +163,17 @@ export default function CircuitStatus() {
 
   const statusLabel = status === "live" ? "Server Connected" : status === "offline" ? "Server Offline" : "Connecting...";
   const statusColor = status === "live" ? "text-success" : status === "offline" ? "text-danger" : "text-txt-muted";
-  const dotColor = status === "live" ? "bg-success" : status === "offline" ? "bg-danger" : "bg-txt-muted";
 
   return (
-    <div className="relative w-full" style={{ height: "56px" }}>
-      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
-      <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2 z-10">
-        <div className={`w-2 h-2 rounded-full ${dotColor}`} style={{
-          boxShadow: status === "live" ? "0 0 8px rgba(61,217,168,0.6)" : status === "offline" ? "0 0 8px rgba(239,68,68,0.6)" : "none",
-          animation: status === "checking" ? "pulse 1.5s ease-in-out infinite" : "none",
+    <div className="relative w-full flex items-center" style={{ height: "40px" }}>
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" style={{ pointerEvents: "none" }} />
+      <div className="absolute right-4 flex items-center gap-2 z-10">
+        <div className="w-1.5 h-1.5 rounded-full" style={{
+          background: status === "live" ? "var(--color-success)" : status === "offline" ? "var(--color-danger)" : "var(--color-txt-muted)",
+          boxShadow: status === "live" ? "0 0 6px rgba(61,217,168,0.5)" : "none",
         }} />
-        <span className={`text-[11px] font-medium ${statusColor}`}>{statusLabel}</span>
-        {latency !== null && <span className="text-[10px] text-txt-muted font-mono">({latency}ms)</span>}
+        <span className={`text-[10px] font-medium ${statusColor}`}>{statusLabel}</span>
+        {latency !== null && <span className="text-[9px] text-txt-muted font-mono">({latency}ms)</span>}
       </div>
     </div>
   );

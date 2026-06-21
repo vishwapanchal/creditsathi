@@ -1018,6 +1018,43 @@
   .chatbot-fab { bottom: 48px; right: 16px; }
 }
 
+/* ── Chatbot Mic Button ── */
+.chatbot-mic-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  border: none;
+  background: var(--color-surface-alt);
+  color: var(--color-txt-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+  border: 1px solid var(--color-border);
+}
+.chatbot-mic-btn:hover {
+  background: var(--color-border);
+  color: var(--color-txt);
+}
+.chatbot-mic-btn:active {
+  transform: scale(0.94);
+}
+.chatbot-mic-btn.recording {
+  background: linear-gradient(135deg, #EF4444, #B91C1C);
+  color: white;
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.35);
+  border: none;
+}
+.chatbot-mic-btn.recording:hover {
+  transform: scale(1.05);
+}
+.chatbot-mic-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* ── Language Picker ── */
 .lang-picker { position: relative; }
 .lang-toggle {
@@ -1038,3 +1075,103 @@
 }
 .lang-option:hover { background: var(--color-surface-alt); color: var(--color-txt); }
 .lang-option.active { color: var(--color-primary); font-weight: 600; }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   THEME TRANSITION ANIMATIONS
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* Smooth color transitions for all themed elements */
+:root, :root.dark {
+  transition: background-color 0.5s ease, color 0.4s ease, border-color 0.4s ease;
+}
+
+body {
+  transition: background-color 0.5s ease;
+}
+
+.card, .stats-card, .table-container, .sidebar, .top-header {
+  transition: background-color 0.5s ease, border-color 0.4s ease, box-shadow 0.4s ease, color 0.4s ease;
+}
+
+.btn-primary, .btn-ghost, .btn-secondary, .input-field, select {
+  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, box-shadow 0.3s ease;
+}
+
+/* Radial pulse overlay animation */
+@keyframes theme-reveal-pulse {
+  0% { opacity: 0.8; }
+  50% { opacity: 0.4; }
+  100% { opacity: 0; }
+}
+
+.lang-picker {
+  position: relative;
+}
+.lang-toggle {
+  display: flex !important;
+  align-items: center;
+  gap: 4px;
+  width: auto !important;
+  padding: 0 10px !important;
+  font-size: 10px;
+}
+.lang-short {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+.lang-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 160px;
+  background: white;
+  border: 1px solid #E5E7EB;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+  z-index: 100;
+  animation: lang-dropdown-in 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.lang-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  color: #374151;
+  transition: all 0.15s ease;
+  text-align: left;
+  font-family: "Inter", sans-serif;
+}
+.lang-option:hover {
+  background: #F3F4F6;
+}
+.lang-option.active {
+  background: #F0F7F5;
+  color: #1F7A63;
+  font-weight: 600;
+}
+.lang-option:not(:last-child) {
+  border-bottom: 1px solid #F3F4F6;
+}
+.lang-flag {
+  font-size: 16px;
+  line-height: 1;
+}
+.lang-name {
+  flex: 1;
+}
+.lang-check {
+  color: #1F7A63;
+  font-weight: 700;
+  font-size: 14px;
+}
+@keyframes lang-dropdown-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}

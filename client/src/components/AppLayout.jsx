@@ -6,7 +6,7 @@ import { useState, useRef, useEffect } from "react";
 import {
   LayoutDashboard, Building2, PlusCircle, Upload, Landmark, FileText,
   ChevronLeft, ChevronRight, Bell, LogOut, User, Settings, ShieldCheck,
-  Menu, X,
+  Menu, X, ScanLine,
 } from "lucide-react";
 import ChatbotWidget from "./ChatbotWidget";
 import DemoDataToggle from "./DemoDataToggle";
@@ -17,6 +17,7 @@ const navItems = [
   { path: "/msmes", label: "MSME Portfolio", icon: Building2, roles: ["admin", "bank_officer"] },
   { path: "/msme/onboard", label: "Onboard MSME", icon: PlusCircle },
   { path: "/data-upload", label: "Data Upload", icon: Upload },
+  { path: "/invoice-parser", label: "Invoice Parser", icon: ScanLine },
   { path: "/loans", label: "Loan Center", icon: Landmark },
   { path: "/documents", label: "Documents", icon: FileText },
   { path: "/settings", label: "Settings", icon: Settings },
@@ -72,6 +73,7 @@ export default function AppLayout() {
     msme: "MSME",
     onboard: "Onboard",
     "data-upload": "Data Upload",
+    "invoice-parser": "Invoice Parser",
     loans: "Loan Center",
     documents: "Documents",
     settings: "Settings",

@@ -20,6 +20,7 @@ from app.routes.scoring import router as scoring_router
 from app.routes.loans import router as loans_router
 from app.routes.chat import router as chat_router
 from app.routes.documents import router as documents_router
+from app.parser.parser_route import router as parser_router
 
 
 @asynccontextmanager
@@ -44,7 +45,7 @@ app = FastAPI(
 # ── CORS ──────────────────────────────────────────────
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[settings.ALLOWED_ORIGIN, "http://localhost:3000", "http://localhost:3001"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -87,6 +88,7 @@ app.include_router(scoring_router, prefix="/api/v1")
 app.include_router(loans_router, prefix="/api/v1")
 app.include_router(chat_router, prefix="/api/v1")
 app.include_router(documents_router)  # already has /api/v1/documents prefix
+app.include_router(parser_router, prefix="/api/v1")
 
 
 # ── 404 Handler ──────────────────────────────────────
